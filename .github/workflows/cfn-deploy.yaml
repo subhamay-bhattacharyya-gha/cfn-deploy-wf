@@ -49,6 +49,13 @@ on:
         type: boolean
         default: false
 
+      # Parameter overrides (JSON object merged over the parameters file)
+      parameter-overrides:
+        description: 'JSON object of CloudFormation parameter overrides, e.g. {"InstanceType":"t3.small"}. Keys replace matching entries from the parameters file; values must be strings, numbers or booleans. CiSuffix is still managed by the workflow.'
+        required: false
+        type: string
+        default: "{}"
+
 permissions:
   id-token: write
   contents: read
@@ -436,6 +443,8 @@ jobs:
       - name: Prepare CloudFormation Parameters with CiSuffix
         id: prepare-params
         shell: bash
+        env:
+          PARAMETER_OVERRIDES: ${{ inputs.parameter-overrides }}
         run: |
           set -e
           CI_SUFFIX="${{ needs.validate.outputs.ci-suffix }}"
@@ -463,6 +472,20 @@ jobs:
           if [[ "$PARAMS_TYPE" != "array" ]]; then
             echo "⚠️  Parameters not in array format. Converting..."
             PARAMS=$(echo "$PARAMS" | jq '[to_entries[] | {ParameterKey: .key, ParameterValue: .value}]')
+          fi
+
+          # Merge parameter overrides (JSON object), same replace-or-append approach as CiSuffix
+          OVERRIDES="${PARAMETER_OVERRIDES:-{\}}"
+          if [[ "$OVERRIDES" != "{}" ]]; then
+            if ! echo "$OVERRIDES" | jq -e 'type == "object" and all(.[]; type == "string" or type == "number" or type == "boolean")' >/dev/null 2>&1; then
+              echo "❌ Error: parameter-overrides must be a JSON object with string, number or boolean values"
+              exit 1
+            fi
+            PARAMS=$(echo "$PARAMS" | jq --argjson overrides "$OVERRIDES" '
+              reduce ($overrides | to_entries[]) as $o (.;
+                map(select(.ParameterKey != $o.key)) + [{ParameterKey: $o.key, ParameterValue: ($o.value | tostring)}]
+              )')
+            echo "✅ Applied parameter overrides: $(echo "$OVERRIDES" | jq -r 'keys | join(", ")')"
           fi
 
           # Add or update CiSuffix parameter if in CI environment
@@ -500,6 +523,7 @@ jobs:
             echo "| Stack Name | ${{ inputs.stack-name != '' && inputs.stack-name || 'default (repository name)' }} |"
             echo "| Template File | ${{ inputs.template-file }} |"
             echo "| Parameters File | ${{ inputs.parameters-file }} |"
+            echo "| Parameter Overrides | \`${{ inputs.parameter-overrides }}\` |"
             # echo "| Concurrency Group | ${{ inputs.concurrency-group != '' && inputs.concurrency-group || 'default (auto-generated)' }} |"
             echo ""
             echo "### Computed Values"
