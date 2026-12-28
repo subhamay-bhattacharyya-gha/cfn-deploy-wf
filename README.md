@@ -28,7 +28,7 @@ This reusable GitHub Actions workflow provides a complete CI/CD pipeline for dep
 - **S3 Template Upload** - Uploads templates to a designated S3 bucket
 - **CloudFormation Stack Deployment** - Deploys the stack with parameterized inputs
 - **Environment-based CI Suffix** - Automatically generates unique suffixes for CI environments
-- **Parameter Management** - Supports custom parameter files with automatic CiSuffix injection
+- **Parameter Management** - Supports custom parameter files, optional JSON parameter overrides, and automatic CiSuffix injection
 - **AWS OIDC Authentication** - Uses OIDC for secure, keyless AWS authentication
 
 ---
@@ -53,6 +53,7 @@ This reusable GitHub Actions workflow provides a complete CI/CD pipeline for dep
 | `parameters-file` | Path to CloudFormation parameters file | No | `infra/parameters.json` |
 | `skip-template-validation` | Skip CloudFormation validation and linting | No | `false` |
 | `skip-s3-upload` | Use existing template already in S3 | No | `false` |
+| `parameter-overrides` | JSON object of parameter overrides merged over the parameters file (e.g. `{"InstanceType":"t3.small"}`) | No | `{}` |
 
 ---
 
@@ -140,6 +141,7 @@ The workflow executes three sequential jobs:
 - **Purpose**: Deploys the CloudFormation stack
 - **Actions**:
   - Uses `cfn-deploy-action@v1.0.1` for stack deployment
+  - Merges `parameter-overrides` (if provided) over the parameters file
   - Automatically injects `CiSuffix` parameter in CI environment
   - **CI environment**: Deletes existing stack, then creates fresh deployment
   - **Other environments**: Creates or updates existing stack
@@ -160,6 +162,32 @@ The CI suffix is a 4-character random hex string (lowercase) injected as the `Ci
 
 ---
 
+## Parameter Overrides
+
+The `parameter-overrides` input lets a caller change individual CloudFormation parameters without editing the parameters file. It takes a JSON object as a string:
+
+```yaml
+jobs:
+  deploy:
+    uses: subhamay-bhattacharyya-gha/cfn-deploy-wf/.github/workflows/cfn-deploy.yaml@main
+    with:
+      environment: devl
+      parameters-file: infra/parameters.json
+      parameter-overrides: '{"InstanceType":"t3.small","EnableLogs":true}'
+```
+
+How the overrides are applied:
+
+- Each key replaces the matching `ParameterKey` from the parameters file. Keys not in the file are appended.
+- Values must be strings, numbers, or booleans. Numbers and booleans are sent to CloudFormation as strings (`5` becomes `"5"`, `true` becomes `"true"`).
+- Nested objects and arrays are rejected.
+- The default `{}` leaves the parameters file unchanged.
+- `CiSuffix` is still managed by the workflow. An override for `CiSuffix` is replaced by the generated suffix in `ci` and reset to an empty value in other environments.
+- The merged parameters are written to the failure-recovery artifact, so they are included in the 30-day artifact retention.
+- The `validate` job reads the original parameters file, so overrides are not included in template validation.
+
+---
+
 ## Common Use Cases
 
 ### Fast Iteration During Development
@@ -175,6 +203,20 @@ jobs:
       stack-name: my-dev-stack
       skip-template-validation: true
       skip-s3-upload: true
+```
+
+### Overriding Parameters per Deployment
+
+Change individual parameters for one deployment without a separate parameters file (see [Parameter Overrides](#parameter-overrides)):
+
+```yaml
+jobs:
+  deploy:
+    uses: subhamay-bhattacharyya-gha/cfn-deploy-wf/.github/workflows/cfn-deploy.yaml@main
+    with:
+      environment: test
+      stack-name: my-test-stack
+      parameter-overrides: '{"InstanceType":"t3.medium","DesiredCapacity":2}'
 ```
 
 ### Production Deployment with Full Validation
@@ -210,6 +252,7 @@ jobs:
 
 - Check CloudFormation stack events in the AWS console
 - Review the parameters file format (must be valid JSON)
+- If the deploy job fails with `parameter-overrides must be a JSON object`, check that the input is a JSON object (not an array or string) and that every value is a string, number, or boolean
 - Verify the IAM role has permissions for the resources in the template
 - Check artifacts for parameter details used during deployment
 

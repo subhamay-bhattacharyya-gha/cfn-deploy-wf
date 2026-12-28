@@ -64,6 +64,7 @@ The reusable workflow accepts these inputs (from `.github/workflows/cfn-deploy.y
 | `parameters-file` | string | `infra/parameters.json` | Path to parameters JSON file |
 | `skip-template-validation` | boolean | false | Skip validation for faster iterations |
 | `skip-s3-upload` | boolean | false | Use existing template already in S3 |
+| `parameter-overrides` | string (JSON object) | `{}` | Merged over the parameters file in the deploy job; keys replace matching entries |
 
 ## Environment Variables
 
