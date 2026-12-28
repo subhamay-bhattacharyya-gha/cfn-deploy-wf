@@ -1,3 +1,10 @@
+# [1.5.0](https://github.com/subhamay-bhattacharyya-gha/cfn-deploy-wf/compare/v1.4.0...v1.5.0) (2026-12-28)
+
+
+### Features
+
+* add parameter overrides input for CloudFormation deployment ([7493519](https://github.com/subhamay-bhattacharyya-gha/cfn-deploy-wf/commit/749351973bad861f227ff18b0e25ffeb80efa888))
+
 # [1.4.0](https://github.com/subhamay-bhattacharyya-gha/cfn-deploy-wf/compare/v1.3.2...v1.4.0) (2026-09-26)
 
 
